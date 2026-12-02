@@ -5,7 +5,7 @@
 //
 // Used by scripts/seedSample.js (run by hand) and by the API itself on start
 // when SEED_SAMPLE_ON_START=true (see index.js). Both only ever write into an
-// EMPTY database whose name contains test, sample, preview, dev or local.
+// EMPTY database whose name contains preview or sample.
 import mongoose from 'mongoose';
 import School from '../models/School.js';
 import Organization from '../models/Organization.js';
@@ -20,7 +20,10 @@ import { checkPasswordStrength } from '../utils/password.js';
 import { refreshAdminRoles } from '../services/identity.js';
 import { phase1Foundations } from '../migrations/phase1Foundations.js';
 
-export const TEST_DB_PATTERN = /(test|sample|preview|dev|local)/i;
+// Only names that say preview or sample. "test" is left out on purpose: it
+// is the name MongoDB gives a database when the connection string names none,
+// so a live database could be called that.
+export const TEST_DB_PATTERN = /(preview|sample)/i;
 
 export const SAMPLE_SIGN_INS = [
   { who: 'Super Admin (Platform, My sites, People & Accounts)', signIn: 'super@awabus.test' },
@@ -129,11 +132,12 @@ const ORGS = [
 export async function seedSampleData({ password, log = console.log } = {}) {
   const dbName = mongoose.connection.name || '';
   if (!TEST_DB_PATTERN.test(dbName)) {
-    return { seeded: false, reason: `database "${dbName}" is not a test database (its name needs test, sample, preview, dev or local)` };
+    return { seeded: false, reason: `database "${dbName}" is not a preview database (its name must contain preview or sample)` };
   }
   const weak = checkPasswordStrength(password, {});
   if (weak) return { seeded: false, reason: `SEED_SAMPLE_PASSWORD is too weak: ${weak}` };
-  if (await tenantContext.runAsSystem(() => School.exists({}))) {
+  const hasData = await tenantContext.runAsSystem(async () => Boolean((await School.exists({})) || (await Admin.exists({})) || (await Driver.exists({}))));
+  if (hasData) {
     return { seeded: false, reason: 'the database already has data, so nothing was added' };
   }
 

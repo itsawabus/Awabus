@@ -24,6 +24,16 @@
     "production": {
       "autoIncrement": true,
       "channel": "production"
+    },
+    "upgrade-test": {
+      "distribution": "internal",
+      "android": {
+        "buildType": "apk"
+      },
+      "channel": "upgrade-test",
+      "env": {
+        "EXPO_PUBLIC_API_URL": "https://awabus-preview.onrender.com/api"
+      }
     }
   },
   "submit": {

@@ -10,24 +10,61 @@ it. If you only open a Vercel preview of `mckay`, it talks to the live API, whic
 does not have the new screens yet. So there are three parts: a test database, a
 preview API, and the Vercel preview pointed at that API.
 
+## Keep the live system safe (read first)
+
+The preview shares your Atlas, Render, Vercel, GitHub and Expo accounts with the
+live system. Everything below only ADDS new things next to the live ones. The
+rule is simple: **create new, never edit existing.**
+
+| Account | Live (do not touch) | Preview (new, separate) |
+|---|---|---|
+| GitHub | `main` branch | `mckay` branch |
+| Atlas | the live database and its user; Network Access | a new database `awabus-preview` and a new user that can only reach it |
+| Render | the live web service (awabus.onrender.com), its settings, env vars and any Environment Group it uses | a NEW web service on the `mckay` branch with its own env vars |
+| Vercel | Production env vars, Production Branch (`main`), Domains, promoting to Production | one new env var scoped to Preview and the `mckay` branch only |
+| Expo | the `preview` and `production` build profiles and channels, which point at the live API | the new `upgrade-test` build profile and channel |
+
+Do not:
+- change the branch, env vars or settings of the existing Render service;
+- edit or delete any existing Vercel env var, even one that also applies to
+  Preview (add a new, branch-specific one instead; it wins for `mckay` only);
+- click **Promote to Production** on a `mckay` deployment, or change the
+  Production Branch in Vercel;
+- edit the existing Atlas database user, or reuse the live connection string;
+- run `eas update --channel preview` or `--channel production` from `mckay`
+  (that could send test code to live drivers' phones);
+- merge `mckay` into `main` until you have decided to go live.
+
+If you only ever create new things and leave existing ones alone, the live
+system keeps running exactly as it does now.
+
 ## 1. Test database (MongoDB Atlas)
 
-1. In Atlas, open your cluster and go to **Database Access**. Add a new database
-   user, for example `awabus-preview`, with a new password. Under privileges,
-   give it read and write on one database only: `awabus-preview`.
-2. Copy your usual connection string and change two things: the user and
-   password become the new ones, and the database name at the end becomes
-   `awabus-preview`. This is your **preview MONGO_URI**. Keep it to yourself.
+1. In Atlas, open your project and go to **Database Access**. Click **Add New
+   Database User** (do not edit an existing user). Name it, for example,
+   `awabus-preview`, with a new password. Under **Database User Privileges**,
+   choose **Specific Privileges**, then `readWrite` on database `awabus-preview`
+   only. This user cannot read or change the live database even by mistake.
+2. Leave **Network Access** as it is. Render already reaches Atlas for the live
+   service, so the preview service can too.
+3. Build the connection string from **Connect > Drivers**, then put in the new
+   user and password, and add the database name `awabus-preview` right after
+   `.mongodb.net/`, for example
+   `mongodb+srv://awabus-preview:<password>@<cluster>.mongodb.net/awabus-preview?retryWrites=true&w=majority`.
+   This is your **preview MONGO_URI**. Keep it to yourself.
 
-The database name must contain `preview` (or `test`), because the sample data
-script refuses to run on anything else.
+The database name must contain `preview`: the sample data refuses any other
+name. Without a name, MongoDB uses one called `test`, which is refused too.
 
 ## 2. Preview API (Render)
 
-1. In Render, choose **New > Web Service**, pick the `itsawabus/awabus`
-   repository and the **mckay** branch.
+1. In Render, choose **New > Web Service** (a new service; do not open the
+   live one). Pick the `itsawabus/awabus` repository and the **mckay** branch.
+   Give it a different name, for example `awabus-preview`. Do not link any
+   existing Environment Group to it.
 2. Root directory `server`, build command `npm install`, start command
-   `npm start`. The free plan is fine.
+   `npm start`. The free plan is fine. Free services sleep when nobody uses
+   them, so the first page after a while can take up to a minute to load.
 3. Environment variables:
    - `MONGO_URI`: the preview MONGO_URI from step 1
    - `JWT_SECRET`: a new long random string (not the live one). You can make one
@@ -35,25 +72,33 @@ script refuses to run on anything else.
    - `NODE_ENV`: `production`
    - `PARENT_ALERTS`: `false`
    - `CLIENT_URL`: the Vercel branch address from step 3, for example
-     `https://awabus-git-mckay-<your-team>.vercel.app`
+     `https://awabus-7919-git-mckay-awabus.vercel.app`
    - `SEED_SAMPLE_ON_START`: `true` (loads the sample data, see step 4)
    - `SEED_SAMPLE_PASSWORD`: a password you choose for all the sample accounts.
      It needs 8 or more characters with upper and lower case letters, a number
      and a symbol, for example `Preview#2026go`.
-   - Leave every `ARKESEL_...` value empty, so no real texts or calls go out.
+   - Leave every `ARKESEL_...`, `VOICE_...` and `SERVER_PUBLIC_URL` value empty
+     and do not copy env vars from the live service, so no real texts or calls go
+     out and Arkesel keeps sending call results to the live service only.
+   - Leave `TRIP_SIMULATOR` unset.
 4. Deploy, then copy the service address, for example
    `https://awabus-preview.onrender.com`.
 
 ## 3. Vercel preview of the admin portal
 
 1. In Vercel, open the AwaBus admin project, **Settings > Environment Variables**.
-2. Add `VITE_API_URL` = `https://awabus-preview.onrender.com/api` (your address
-   from step 2, with `/api` on the end). Tick **Preview** only, and choose the
-   branch `mckay`. Do not tick Production.
-3. Open **Deployments**, find the latest `mckay` deployment and choose
-   **Redeploy**, so it picks up the new variable.
-4. The branch address stays the same for every new push to `mckay`, for example
-   `https://awabus-git-mckay-<your-team>.vercel.app`. Put that exact address in
+2. Click **Add New** (do not edit an existing variable, even one called
+   `VITE_API_URL`). Key `VITE_API_URL`, value
+   `https://awabus-preview.onrender.com/api` (your address from step 2, with
+   `/api` on the end). Environments: untick **Production** and **Development**,
+   tick **Preview** only, and in the branch box type `mckay`. Save.
+3. Open **Deployments**, find the latest deployment whose branch is `mckay`,
+   open its menu and choose **Redeploy**. Check the dialog says Preview, not
+   Production. Never choose **Promote to Production** on it.
+4. The branch address stays the same for every new push to `mckay`. It is most
+   likely the one below; check it under Deployments, on any `mckay` deployment,
+   in its list of domains:
+   `https://awabus-7919-git-mckay-awabus.vercel.app`. Put that exact address in
    `CLIENT_URL` on Render if you have not already.
 
 ## 4. Sample data (loads by itself)
@@ -63,11 +108,12 @@ sample data the first time it starts. You do not run anything.
 
 To check it worked, open the Render service, go to **Logs**, and look for
 `[sample] Sample data loaded (7 accounts).` If you see `[sample] Skipped:`, the
-line after it says why (for example, the database name has no `preview` in it).
+rest of that line says why (for example, the database name has no `preview` in it).
 
-It is safe to leave the setting on. The sample only goes into an empty
-database whose name contains test, sample, preview, dev or local, so it never
-adds anything twice and can never write into the live database.
+It is safe to leave the setting on. The sample only goes into a database
+whose name contains preview or sample AND that has no schools, admins or
+drivers, so it never adds anything twice. The live service never has
+`SEED_SAMPLE_ON_START` set, so it never even checks.
 
 **What is in it** (all made up, emails end in `.test`):
 
@@ -111,9 +157,20 @@ On Windows PowerShell, set the two values first with
 
 ## 5. Driver app
 
-Phase 1 does not change the driver app. When a later phase does, build a
-preview APK from the `mckay` branch on Expo (project `awabus-driver`) and point
-it at the preview API, so test drivers never reach the live server.
+Phase 1 does not change the driver app, so there is nothing to build yet. When
+a later phase does:
+
+- Build with the **upgrade-test** profile only:
+  `eas build --profile upgrade-test --platform android` from the `mckay`
+  branch. It points at `https://awabus-preview.onrender.com/api`; if your
+  preview service has another address, change that one line in
+  `driver/eas.json` first.
+- Do not use the `preview` profile for tests: it points at the live API.
+- Do not run `eas update` on the `preview` or `production` channels from
+  `mckay`. If you need an over-the-air update for the test app, use
+  `--channel upgrade-test`.
+- The test APK replaces the live app if installed on the same phone, so use a
+  spare phone for testing.
 
 ## Running the upgrade on the live database (later, when you decide)
 
@@ -127,3 +184,13 @@ node src/migrations/phase1Foundations.js --apply  # writes the new records
 
 It only adds records (organizations, people, accounts). It never changes or
 deletes a school, admin or driver, and it is safe to run again.
+
+What changes on the live server once `mckay` is merged into `main`:
+- Sign-in, school screens, trips, calls and texts work as before.
+- New collections (organizations, people, accounts) are created and kept up to
+  date whenever a school, admin or driver is saved. If that update ever fails,
+  it is logged and the save still goes through.
+- The sample data never loads: it needs `SEED_SAMPLE_ON_START=true` (never set
+  it on the live service), a database named preview or sample, and an empty
+  database. Any one of these is enough to stop it.
+- The backfill above only runs when you run it by hand.
