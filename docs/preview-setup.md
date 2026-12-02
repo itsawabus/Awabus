@@ -36,6 +36,10 @@ script refuses to run on anything else.
    - `PARENT_ALERTS`: `false`
    - `CLIENT_URL`: the Vercel branch address from step 3, for example
      `https://awabus-git-mckay-<your-team>.vercel.app`
+   - `SEED_SAMPLE_ON_START`: `true` (loads the sample data, see step 4)
+   - `SEED_SAMPLE_PASSWORD`: a password you choose for all the sample accounts.
+     It needs 8 or more characters with upper and lower case letters, a number
+     and a symbol, for example `Preview#2026go`.
    - Leave every `ARKESEL_...` value empty, so no real texts or calls go out.
 4. Deploy, then copy the service address, for example
    `https://awabus-preview.onrender.com`.
@@ -52,10 +56,49 @@ script refuses to run on anything else.
    `https://awabus-git-mckay-<your-team>.vercel.app`. Put that exact address in
    `CLIENT_URL` on Render if you have not already.
 
-## 4. Sample data (once)
+## 4. Sample data (loads by itself)
 
-On your own computer (or a Codespace), in the `server` folder of the `mckay`
-branch:
+With `SEED_SAMPLE_ON_START=true`, the preview API fills the test database with
+sample data the first time it starts. You do not run anything.
+
+To check it worked, open the Render service, go to **Logs**, and look for
+`[sample] Sample data loaded (7 accounts).` If you see `[sample] Skipped:`, the
+line after it says why (for example, the database name has no `preview` in it).
+
+It is safe to leave the setting on. The sample only goes into an empty
+database whose name contains test, sample, preview, dev or local, so it never
+adds anything twice and can never write into the live database.
+
+**What is in it** (all made up, emails end in `.test`):
+
+| Site | Type | What you will find |
+|---|---|---|
+| Legon Hills School | School | 1 route with 3 stops, 1 bus, 2 drivers, 3 students and parents |
+| Achimota Basic | School | 1 route with 2 stops, 1 bus, 1 driver, 1 student |
+| Ghana Revenue Authority (GRA) | Other organization | 3 areas (Kasoa, Madina, Dome) with their stops, 1 staff bus |
+
+Two people show how one person can hold several accounts: Yaw Darko drives for
+both schools, and Abena Owusu drives for Legon Hills and is also the GRA admin
+(which gives her the Admin, Driver and Rep roles there).
+
+**Sample sign-ins.** All of them use the `SEED_SAMPLE_PASSWORD` you chose.
+
+| Sign in with | Who | Where |
+|---|---|---|
+| `super@awabus.test` | Super Admin | Admin portal: Platform, My sites, People & Accounts |
+| `kwesi.boateng@legonhills.test` | School admin, Legon Hills School | Admin portal |
+| `akua.asante@achimota.test` | School admin, Achimota Basic | Admin portal |
+| `abena.owusu@mail.test` | Admin of GRA | Admin portal |
+| `0244100011` (Yaw Darko) | Driver | Driver app |
+| `0244100012` (Abena Owusu) | Driver | Driver app |
+
+**Starting over.** To get fresh sample data, delete the `awabus-preview`
+database in Atlas (Browse Collections, then the bin icon next to the database
+name) and restart the Render service. Only ever do this to the preview
+database.
+
+**Without Render.** You can also load the same sample from your own computer,
+in the `server` folder of the `mckay` branch:
 
 ```
 npm install
@@ -65,16 +108,6 @@ MONGO_URI='<preview MONGO_URI>' SEED_SAMPLE_PASSWORD='<a password you choose>' n
 On Windows PowerShell, set the two values first with
 `$env:MONGO_URI='...'` and `$env:SEED_SAMPLE_PASSWORD='...'`, then run
 `node src/scripts/seedSample.js`.
-
-It creates two sample schools, one Other organization (Ghana Revenue
-Authority), their admins, drivers, buses, routes and a few students. All
-names, emails and numbers are invented. Sign in on the preview with:
-
-- `super@awabus.test`: Platform, including **People & Accounts**
-- `kwesi.boateng@legonhills.test`: a school admin (school screens unchanged)
-
-Both use the password you chose. Drivers sign in to the app with their phone,
-for example `0244100011`.
 
 ## 5. Driver app
 
