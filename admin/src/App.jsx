@@ -11,6 +11,7 @@ import ResetSuccess from './pages/auth/ResetSuccess.jsx';
 
 import Dashboard from './pages/dashboard/Dashboard.jsx';
 import SuperadminDashboard from './pages/superadmin/SuperadminDashboard.jsx';
+import PeopleAccounts from './pages/superadmin/PeopleAccounts.jsx';
 
 import RoutesList from './pages/routes/RoutesList.jsx';
 import AddRoute from './pages/routes/AddRoute.jsx';
@@ -66,6 +67,7 @@ export default function App() {
 
           <Route element={<SuperadminRoute />}>
             <Route path="/platform" element={<SuperadminDashboard />} />
+            <Route path="/platform/people" element={<PeopleAccounts />} />
             <Route path="/system" element={<SystemPage />} />
           </Route>
 

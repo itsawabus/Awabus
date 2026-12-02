@@ -10,6 +10,8 @@ import {
   createSchool,
   updateSchoolStatus,
   createAdminSetupCode,
+  listOrganizations,
+  listPeople,
 } from '../controllers/superadminController.js';
 
 const router = express.Router();
@@ -33,5 +35,9 @@ router.get('/schools', listSchools);
 router.post('/schools', createSchool);
 router.patch('/schools/:id/status', updateSchoolStatus);
 router.post('/schools/:id/setup-code', createAdminSetupCode);
+
+// Organization upgrade (phase 1): read-only views of the new records.
+router.get('/organizations', listOrganizations);
+router.get('/people', listPeople);
 
 export default router;

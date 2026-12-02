@@ -52,7 +52,9 @@ export async function schoolsToOrganizations({ apply = false } = {}) {
           if (String(copy[f]) !== String(s[f])) problems.push(`${s._id}.${f} differs`);
         }
       }
-      const total = await Orgs.countDocuments({ type: 'School' });
+      // Every school has its organization (a school later marked "Other"
+      // still counts: it keeps the same _id).
+      const total = await Orgs.countDocuments({ _id: { $in: schools.map((s) => s._id) } });
       if (total < schools.length) problems.push(`count ${total} < ${schools.length}`);
     }
 

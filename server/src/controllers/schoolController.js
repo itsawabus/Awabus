@@ -3,9 +3,24 @@ import School from '../models/School.js';
 import { tenantContext } from '../utils/tenantContext.js';
 import { inGhana } from '../utils/geo.js';
 import { forgetSchoolLocation } from '../services/schoolArrival.js';
+import Organization from '../models/Organization.js';
+import { usernameEnding } from '../utils/orgCode.js';
+import { labelsFor } from '../utils/orgLabels.js';
 
 const FIELDS = 'name code address gpsAddress lat lng arrivalRadius autoAtSchool';
-const findSchool = (id) => tenantContext.runAsSystem(() => School.findById(id).select(FIELDS).lean());
+// The organization record adds the type (School or Other), the username
+// ending and the words that type uses. Nothing in the portal relies on these
+// yet; they are there for the next phases.
+const findSchool = (id) =>
+  tenantContext.runAsSystem(async () => {
+    const [school, org] = await Promise.all([
+      School.findById(id).select(FIELDS).lean(),
+      Organization.findById(id).select('type code').lean(),
+    ]);
+    if (!school) return null;
+    const type = org?.type || 'School';
+    return { ...school, organization: { type, usernameEnding: usernameEnding(org?.code || school.code), labels: labelsFor(type) } };
+  });
 
 // @desc    This school's details and location (for "At school" automatically)
 // @route   GET /api/school

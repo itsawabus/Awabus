@@ -248,11 +248,11 @@ export default function SuperadminDashboard() {
       </div>
 
       <Card>
-        <CardHeader title="Schools" subtitle={`Figures for the last ${days} days where they relate to trips`} />
+        <CardHeader title="Organizations" subtitle={`Figures for the last ${days} days where they relate to trips`} />
         {schools.length ? (
           <Table>
             <Thead>
-              <Th>School</Th>
+              <Th>Organization</Th>
               <Th className="text-right">Students</Th>
               <Th className="text-right">Buses</Th>
               <Th>Trips</Th>
@@ -267,10 +267,12 @@ export default function SuperadminDashboard() {
                   <Td>
                     <p className="flex items-center gap-2 font-medium text-slate-800 dark:text-slate-100">
                       {s.name}
+                      {s.type === 'Other' && <Badge tone="warning">Other organization</Badge>}
                       {s.status !== 'Active' && <Badge>{s.status}</Badge>}
                     </p>
                     <p className="text-xs text-slate-400">
-                      {s.code} · {s.admins} admin{s.admins === 1 ? '' : 's'}
+                      {s.code}
+                      {s.usernameEnding ? ` (usernames end .${s.usernameEnding})` : ''} · {s.admins} admin{s.admins === 1 ? '' : 's'}
                       {s.adminsPending ? ` (${s.adminsPending} not signed in yet)` : ''}
                     </p>
                   </Td>

@@ -1,6 +1,7 @@
 import mongoose from 'mongoose';
 import { setupCodeFields } from '../utils/setupCode.js';
 import { normalizePhones } from '../plugins/normalizePhones.js';
+import { identitySync } from '../plugins/identitySync.js';
 import bcrypt from 'bcryptjs';
 import { tenantScope } from '../plugins/tenantScope.js';
 
@@ -114,4 +115,5 @@ driverSchema.set('toObject', { virtuals: true });
 driverSchema.plugin(tenantScope);
 
 driverSchema.plugin(normalizePhones, { paths: ['phone', 'emergencyContactPhone'] });
+driverSchema.plugin(identitySync, { kind: 'Driver' });
 export default mongoose.model('Driver', driverSchema);

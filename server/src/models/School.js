@@ -1,5 +1,6 @@
 import mongoose from 'mongoose';
 import { normalizePhones } from '../plugins/normalizePhones.js';
+import { identitySync } from '../plugins/identitySync.js';
 
 const schoolSchema = new mongoose.Schema(
   {
@@ -25,4 +26,5 @@ const schoolSchema = new mongoose.Schema(
 );
 
 schoolSchema.plugin(normalizePhones, { paths: ['contactPhone'] });
+schoolSchema.plugin(identitySync, { kind: 'School' });
 export default mongoose.model('School', schoolSchema);

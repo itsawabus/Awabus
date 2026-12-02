@@ -12,17 +12,23 @@ import { assertFormats } from '../utils/formats.js';
 import { buildInsights, INSIGHT_RANGES } from '../services/platformInsights.js';
 import { forgetSchoolStatus } from '../utils/access.js';
 import { issueSetupCode } from '../utils/setupCode.js';
+import Organization from '../models/Organization.js';
+import Person from '../models/Person.js';
+import Account from '../models/Account.js';
+import { codeFromName, orgCodeProblem, usernameEnding } from '../utils/orgCode.js';
+import { getPagination, buildPaginationMeta } from '../utils/pagination.js';
+import { searchPattern } from '../utils/search.js';
+import { mirrorSchool, syncLegacy } from '../services/identity.js';
 
-// Derives a short, URL/login-screen-friendly code from the school name,
-// e.g. "Awabus Demo School" -> "AWABUS-DEMO-SCHOOL". Matches School.code's
-// `uppercase: true` schema constraint.
-const codeify = (name) =>
-  name
-    .toUpperCase()
-    .trim()
-    .replace(/[^A-Z0-9\s-]/g, '')
-    .replace(/\s+/g, '-')
-    .replace(/-+/g, '-');
+// A short code from the school name, e.g. "Awabus Demo School" ->
+// "AWABUS-DEMO-SCHOOL". It is also the organization's username ending.
+const codeify = codeFromName;
+
+// Organization type and username ending for each school id.
+async function orgFacts() {
+  const orgs = await asSystem(() => Organization.find({}).select('type code').lean());
+  return new Map(orgs.map((o) => [String(o._id), { type: o.type, usernameEnding: usernameEnding(o.code) }]));
+}
 
 // Superadmin endpoints intentionally operate across all tenants, so every
 // query here runs via runAsSystem. This is the deliberate cross-tenant path.
@@ -100,7 +106,8 @@ export const getAnalytics = asyncHandler(async (req, res) => {
 export const getInsights = asyncHandler(async (req, res) => {
   const days = INSIGHT_RANGES.includes(Number(req.query.days)) ? Number(req.query.days) : 30;
   const schoolId = mongoose.isValidObjectId(req.query.school) ? req.query.school : null;
-  const data = await asSystem(() => buildInsights({ days, schoolId }));
+  const [data, facts] = await Promise.all([asSystem(() => buildInsights({ days, schoolId })), orgFacts()]);
+  data.schools = (data.schools || []).map((s) => ({ type: 'School', ...facts.get(String(s.id)), ...s }));
   res.json({ success: true, data });
 });
 
@@ -116,7 +123,11 @@ export const listSchools = asyncHandler(async (req, res) => {
     ])
   );
   const pending = new Set(waiting.map((a) => String(a.school)));
-  res.json({ success: true, schools: schools.map((s) => ({ ...s, adminSetUp: !pending.has(String(s._id)) })) });
+  const facts = await orgFacts();
+  res.json({
+    success: true,
+    schools: schools.map((s) => ({ type: 'School', ...facts.get(String(s._id)), ...s, adminSetUp: !pending.has(String(s._id)) })),
+  });
 });
 
 // @desc    Create a school together with its first admin
@@ -139,9 +150,16 @@ export const createSchool = asyncHandler(async (req, res) => {
     throw new Error('An account with that email already exists');
   }
 
+  // Codes are unique across every organization, not only schools.
+  const taken = async (c) =>
+    Boolean((await asSystem(() => School.exists({ code: c }))) || (await asSystem(() => Organization.exists({ code: c }))));
   let code = codeify(schoolName);
-  const codeTaken = await asSystem(() => School.findOne({ code }));
-  if (codeTaken) code = `${code}-${Date.now().toString().slice(-4)}`;
+  if (await taken(code)) code = `${code.slice(0, 25)}-${Date.now().toString().slice(-4)}`;
+  const codeProblem = orgCodeProblem(code);
+  if (codeProblem) {
+    res.status(400);
+    throw new Error(`Could not make a short code from that name: ${codeProblem}`);
+  }
 
   const session = await mongoose.startSession();
   let school;
@@ -178,6 +196,18 @@ export const createSchool = asyncHandler(async (req, res) => {
     });
   } finally {
     await session.endSession();
+  }
+
+  // Now that the school and its admin are committed, give them their
+  // organization and account records. A failure here does not undo the
+  // school; phase1Foundations.js fills in anything missed.
+  try {
+    await asSystem(async () => {
+      await mirrorSchool(school.toObject());
+      await syncLegacy('Admin', admin.toObject());
+    });
+  } catch (err) {
+    console.error(`[identity] new school ${school._id}: ${err.message}`);
   }
 
   res.status(201).json({
@@ -229,4 +259,102 @@ export const updateSchoolStatus = asyncHandler(async (req, res) => {
   forgetSchoolStatus(school._id); // takes effect on the school's next request
 
   res.json({ success: true, school });
+});
+// @desc    Every organization with its type, short code and username ending
+// @route   GET /api/superadmin/organizations
+// @access  Private (superadmin)
+export const listOrganizations = asyncHandler(async (req, res) => {
+  const [orgs, counts, schoolIds] = await asSystem(() =>
+    Promise.all([
+      Organization.find({}).sort({ createdAt: -1 }).lean(),
+      Account.aggregate([{ $match: { organization: { $ne: null } } }, { $group: { _id: '$organization', n: { $sum: 1 } } }]),
+      School.find({}).select('_id').lean(),
+    ])
+  );
+  const accounts = new Map(counts.map((c) => [String(c._id), c.n]));
+  const schools = new Set(schoolIds.map((s) => String(s._id)));
+  res.json({
+    success: true,
+    organizations: orgs.map((o) => ({
+      id: o._id,
+      name: o.name,
+      type: o.type,
+      code: o.code,
+      usernameEnding: usernameEnding(o.code),
+      codeProblem: orgCodeProblem(o.code),
+      status: o.status,
+      accounts: accounts.get(String(o._id)) || 0,
+      linkedToSchool: schools.has(String(o._id)),
+      createdAt: o.createdAt,
+    })),
+    missingFromOrganizations: [...schools].filter((id) => !orgs.some((o) => String(o._id) === id)).length,
+  });
+});
+
+// @desc    People and their accounts across all organizations
+// @route   GET /api/superadmin/people?search=&role=&page=&limit=
+// @access  Private (superadmin)
+export const listPeople = asyncHandler(async (req, res) => {
+  const { page, limit, skip } = getPagination(req.query, 20);
+  const filter = {};
+  const q = searchPattern(req.query.search);
+  if (q) filter.$or = [{ name: { $regex: q, $options: 'i' } }, { email: { $regex: q, $options: 'i' } }, { phone: { $regex: q } }];
+  if (req.query.role) {
+    const ids = await asSystem(() => Account.distinct('person', { roles: String(req.query.role) }));
+    filter._id = { $in: ids };
+  }
+
+  const [total, people, summary] = await asSystem(() =>
+    Promise.all([
+      Person.countDocuments(filter),
+      Person.find(filter).sort({ name: 1 }).skip(skip).limit(limit).lean(),
+      Promise.all([
+        Person.countDocuments({}),
+        Account.countDocuments({}),
+        Account.aggregate([{ $group: { _id: '$person', n: { $sum: 1 } } }, { $match: { n: { $gt: 1 } } }, { $count: 'n' }]),
+        Account.aggregate([{ $unwind: '$roles' }, { $group: { _id: '$roles', n: { $sum: 1 } } }]),
+      ]),
+    ])
+  );
+
+  const accounts = await asSystem(() =>
+    Account.find({ person: { $in: people.map((p) => p._id) } })
+      .populate('organization', 'name type code')
+      .sort({ createdAt: 1 })
+      .lean()
+  );
+  const byPerson = new Map();
+  for (const a of accounts) {
+    const key = String(a.person);
+    if (!byPerson.has(key)) byPerson.set(key, []);
+    byPerson.get(key).push({
+      id: a._id,
+      roles: a.roles,
+      status: a.status,
+      username: a.username,
+      signInWith: a.username ? 'username' : a.legacy?.model === 'Admin' ? 'email' : a.legacy?.model === 'Driver' ? 'phone' : 'none',
+      organization: a.organization
+        ? { id: a.organization._id, name: a.organization.name, type: a.organization.type, usernameEnding: usernameEnding(a.organization.code) }
+        : null,
+    });
+  }
+
+  const [people_, accounts_, multi, roleCounts] = summary;
+  res.json({
+    success: true,
+    summary: {
+      people: people_,
+      accounts: accounts_,
+      withSeveralAccounts: multi[0]?.n || 0,
+      roles: Object.fromEntries(roleCounts.map((r) => [r._id, r.n])),
+    },
+    people: people.map((p) => ({
+      id: p._id,
+      name: p.name,
+      email: p.email,
+      phone: p.phone,
+      accounts: byPerson.get(String(p._id)) || [],
+    })),
+    pagination: buildPaginationMeta(total, page, limit),
+  });
 });

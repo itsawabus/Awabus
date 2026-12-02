@@ -14,6 +14,7 @@ import {
   Building2,
   BookOpen,
   Wrench,
+  Contact,
 } from 'lucide-react';
 import { useUiStore } from '../../store/uiStore.js';
 import { useAuthStore } from '../../store/authStore.js';
@@ -33,6 +34,7 @@ const NAV_ITEMS = [
 ];
 
 const SUPERADMIN_NAV_ITEM = { to: '/platform', label: 'Platform', icon: Building2, end: true };
+const PEOPLE_NAV_ITEM = { to: '/platform/people', label: 'People & Accounts', icon: Contact };
 const SYSTEM_NAV_ITEM = { to: '/system', label: 'System', icon: Wrench };
 
 export default function Sidebar() {
@@ -45,7 +47,7 @@ export default function Sidebar() {
   // Superadmins are the developers: they get the System page instead of Help & Guide.
   const navItems =
     admin?.role === 'superadmin'
-      ? [SUPERADMIN_NAV_ITEM, ...NAV_ITEMS.filter((i) => i.to !== '/help'), SYSTEM_NAV_ITEM]
+      ? [SUPERADMIN_NAV_ITEM, PEOPLE_NAV_ITEM, ...NAV_ITEMS.filter((i) => i.to !== '/help'), SYSTEM_NAV_ITEM]
       : NAV_ITEMS;
 
   return (

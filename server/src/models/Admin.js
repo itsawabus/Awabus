@@ -1,6 +1,7 @@
 import mongoose from 'mongoose';
 import { setupCodeFields } from '../utils/setupCode.js';
 import { normalizePhones } from '../plugins/normalizePhones.js';
+import { identitySync } from '../plugins/identitySync.js';
 import bcrypt from 'bcryptjs';
 import { tenantScope } from '../plugins/tenantScope.js';
 
@@ -66,4 +67,5 @@ adminSchema.index({ school: 1, role: 1 });
 adminSchema.plugin(tenantScope);
 
 adminSchema.plugin(normalizePhones, { paths: ['phone'] });
+adminSchema.plugin(identitySync, { kind: 'Admin' });
 export default mongoose.model('Admin', adminSchema);
