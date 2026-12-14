@@ -59,10 +59,16 @@ export const getRouteById = asyncHandler(async (req, res) => {
 
 // Checks and tidies a list of stops: names, positions inside Ghana (with a
 // margin), at most 50, numbered in the order given. Returns { stops } or { error }.
+//
+// A stop sent with the _id of one of the route's current stops keeps that
+// identity: its audio and version carry over. A new name clears the audio
+// and bumps the version; a new position bumps the version only.
 const MAX_STOPS = 50;
-function cleanStops(input) {
+export function cleanStops(input, current = []) {
   if (!Array.isArray(input)) return { error: 'Stops must be a list' };
   if (input.length > MAX_STOPS) return { error: `A route can have at most ${MAX_STOPS} stops` };
+  const byId = new Map(current.filter((c) => c?._id).map((c) => [String(c._id), c]));
+  const seen = new Set();
   const stops = [];
   for (let i = 0; i < input.length; i += 1) {
     const st = input[i] || {};
@@ -72,7 +78,24 @@ function cleanStops(input) {
     if (name.length < 2 || name.length > 80) return { error: `Stop ${i + 1} needs a name (2-80 characters)` };
     if (!Number.isFinite(lat) || !Number.isFinite(lng)) return { error: `Stop ${i + 1} needs a position` };
     if (!inGhana(lat, lng)) return { error: `Stop ${i + 1} is outside Ghana` };
-    stops.push({ name, lat, lng, order: i + 1 });
+    const prev = st._id && !seen.has(String(st._id)) ? byId.get(String(st._id)) : null;
+    if (!prev) {
+      stops.push({ name, lat, lng, order: i + 1 });
+      continue;
+    }
+    seen.add(String(prev._id));
+    const renamed = prev.name !== name;
+    const moved = prev.lat !== lat || prev.lng !== lng;
+    stops.push({
+      _id: prev._id,
+      name,
+      lat,
+      lng,
+      order: i + 1,
+      version: (prev.version || 1) + (renamed || moved ? 1 : 0),
+      audioUrl: renamed ? '' : prev.audioUrl || '',
+      audioUploadedAt: renamed ? null : prev.audioUploadedAt || null,
+    });
   }
   return { stops };
 }
@@ -131,7 +154,7 @@ export const updateRoute = asyncHandler(async (req, res) => {
   const { name, stops, status } = req.body;
   if (name !== undefined) route.name = name;
   if (stops !== undefined) {
-    const cleaned = cleanStops(stops);
+    const cleaned = cleanStops(stops, route.stops);
     if (cleaned.error) {
       res.status(400);
       throw new Error(cleaned.error);

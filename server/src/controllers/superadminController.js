@@ -15,7 +15,7 @@ import { issueSetupCode } from '../utils/setupCode.js';
 import Organization from '../models/Organization.js';
 import Person from '../models/Person.js';
 import Account from '../models/Account.js';
-import { codeFromName, orgCodeProblem, usernameEnding } from '../utils/orgCode.js';
+import { codeFromName, orgCodeProblem, usernameEnding, normalizeOrgCode } from '../utils/orgCode.js';
 import { getPagination, buildPaginationMeta } from '../utils/pagination.js';
 import { searchPattern } from '../utils/search.js';
 import { mirrorSchool, syncLegacy } from '../services/identity.js';
@@ -135,10 +135,13 @@ export const listSchools = asyncHandler(async (req, res) => {
 // @access  Private (superadmin)
 export const createSchool = asyncHandler(async (req, res) => {
   const { schoolName, adminName, adminEmail, adminPhone } = req.body;
+  // School (default) or Other organization, e.g. the Ghana Revenue Authority.
+  const type = req.body.type === 'Other' ? 'Other' : 'School';
+  const kind = type === 'Other' ? 'Organization' : 'School';
 
   if (!schoolName || !adminName || !adminEmail || !adminPhone) {
     res.status(400);
-    throw new Error('School name, admin name, admin email and admin phone are required');
+    throw new Error(`${kind} name, admin name, admin email and admin phone are required`);
   }
 
   const email = adminEmail.toLowerCase().trim();
@@ -153,12 +156,28 @@ export const createSchool = asyncHandler(async (req, res) => {
   // Codes are unique across every organization, not only schools.
   const taken = async (c) =>
     Boolean((await asSystem(() => School.exists({ code: c }))) || (await asSystem(() => Organization.exists({ code: c }))));
-  let code = codeify(schoolName);
-  if (await taken(code)) code = `${code.slice(0, 25)}-${Date.now().toString().slice(-4)}`;
-  const codeProblem = orgCodeProblem(code);
-  if (codeProblem) {
-    res.status(400);
-    throw new Error(`Could not make a short code from that name: ${codeProblem}`);
+  // The Super Admin may set the short code (the username ending, e.g. GRA);
+  // otherwise one is made from the name.
+  let code;
+  if (String(req.body.code || '').trim()) {
+    code = normalizeOrgCode(req.body.code);
+    const problem = orgCodeProblem(code);
+    if (problem) {
+      res.status(400);
+      throw new Error(problem);
+    }
+    if (await taken(code)) {
+      res.status(409);
+      throw new Error(`The short code ${code} is already used by another organization. Choose another.`);
+    }
+  } else {
+    code = codeify(schoolName);
+    if (await taken(code)) code = `${code.slice(0, 25)}-${Date.now().toString().slice(-4)}`;
+    const codeProblem = orgCodeProblem(code);
+    if (codeProblem) {
+      res.status(400);
+      throw new Error(`Could not make a short code from that name: ${codeProblem}`);
+    }
   }
 
   const session = await mongoose.startSession();
@@ -204,6 +223,8 @@ export const createSchool = asyncHandler(async (req, res) => {
   try {
     await asSystem(async () => {
       await mirrorSchool(school.toObject());
+      if (type === 'Other') await Organization.updateOne({ _id: school._id }, { $set: { type } });
+      // For Other organizations the admin is also the driver and the rep.
       await syncLegacy('Admin', admin.toObject());
     });
   } catch (err) {
@@ -212,7 +233,7 @@ export const createSchool = asyncHandler(async (req, res) => {
 
   res.status(201).json({
     success: true,
-    school: { ...school.toObject(), adminSetUp: false },
+    school: { ...school.toObject(), type, usernameEnding: usernameEnding(code), adminSetUp: false },
     admin: admin.toSafeObject(),
     ...setup,
   });

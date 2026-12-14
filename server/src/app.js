@@ -23,6 +23,7 @@ import notificationRoutes from './routes/notificationRoutes.js';
 import { notFound, errorHandler } from './middleware/errorHandler.js';
 import { sanitizeBody } from './middleware/sanitize.js';
 import assistRoutes from './routes/assistRoutes.js';
+import stopSuggestionRoutes from './routes/stopSuggestionRoutes.js';
 
 const app = express();
 // Query strings are parsed as plain text values only (no ?a[$ne]=x objects).
@@ -74,6 +75,7 @@ app.get('/api/health', (req, res) =>
 app.use('/api/auth', authRoutes);
 app.use('/api/dashboard', dashboardRoutes);
 app.use('/api/routes', routeRoutes);
+app.use('/api/stop-suggestions', stopSuggestionRoutes);
 app.use('/api/buses', busRoutes);
 app.use('/api/drivers', driverRoutes);
 app.use('/api/students', studentRoutes);
@@ -96,6 +98,10 @@ app.use('/api/driver-app', driverAppRoutes);
 // Public audio for arrival calls: the server fetches it from here and uploads it
 // to Arkesel. Only this folder is served; ARKESEL_VOICE_FILE_URL points to it.
 app.use('/voice', express.static(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public', 'voice'), { index: false, fallthrough: true, maxAge: '1h' }));
+
+// Stop audio uploaded on a development server without cloud storage
+// (services/audioStorage.js). Real servers keep stop audio on Cloudinary.
+app.use('/stop-audio', express.static(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public', 'stop-audio'), { index: false, fallthrough: true, maxAge: '1h' }));
 
 app.use(notFound);
 app.use(errorHandler);

@@ -1,15 +1,21 @@
 import mongoose from 'mongoose';
 import { tenantScope } from '../plugins/tenantScope.js';
 
-const stopSchema = new mongoose.Schema(
-  {
-    name: { type: String, required: true },
-    order: { type: Number, required: true },
-    lat: Number,
-    lng: Number,
-  },
-  { _id: false }
-);
+// Each stop keeps its own _id, so renaming or moving it keeps its identity
+// (and, later, the personnel who chose it). `version` goes up whenever the
+// name or position changes, so a ring can record which version it used, and
+// devices know to refresh their cached geofences. `audioUrl` is the recorded
+// stop name; it is cleared on rename so an old recording never plays under a
+// new name (the generic ring plays until new audio is uploaded).
+const stopSchema = new mongoose.Schema({
+  name: { type: String, required: true },
+  order: { type: Number, required: true },
+  lat: Number,
+  lng: Number,
+  version: { type: Number, default: 1 },
+  audioUrl: { type: String, default: '' },
+  audioUploadedAt: { type: Date, default: null },
+});
 
 const routeSchema = new mongoose.Schema(
   {

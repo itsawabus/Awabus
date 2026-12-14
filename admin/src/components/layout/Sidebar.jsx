@@ -15,7 +15,9 @@ import {
   BookOpen,
   Wrench,
   Contact,
+  MapPinPlus,
 } from 'lucide-react';
+import useSite from '../../hooks/useSite.js';
 import { useUiStore } from '../../store/uiStore.js';
 import { useAuthStore } from '../../store/authStore.js';
 import useConfirmSignOut from './useConfirmSignOut.jsx';
@@ -43,12 +45,23 @@ export default function Sidebar() {
   const closeSidebar = useUiStore((s) => s.closeSidebar);
   const admin = useAuthStore((s) => s.admin);
   const [requestSignOut, signOutDialog] = useConfirmSignOut();
+  const site = useSite();
+
+  // An Other organization calls its routes "Areas", has no students (its
+  // personnel come in a later step) and reviews stops its personnel suggest.
+  const siteItems = site.isOther
+    ? NAV_ITEMS.filter((i) => i.to !== '/students').flatMap((i) =>
+        i.to === '/routes'
+          ? [{ ...i, label: site.labels.routes }, { to: '/stop-suggestions', label: 'Stop suggestions', icon: MapPinPlus }]
+          : [i]
+      )
+    : NAV_ITEMS;
 
   // Superadmins are the developers: they get the System page instead of Help & Guide.
   const navItems =
     admin?.role === 'superadmin'
-      ? [SUPERADMIN_NAV_ITEM, PEOPLE_NAV_ITEM, ...NAV_ITEMS.filter((i) => i.to !== '/help'), SYSTEM_NAV_ITEM]
-      : NAV_ITEMS;
+      ? [SUPERADMIN_NAV_ITEM, PEOPLE_NAV_ITEM, ...siteItems.filter((i) => i.to !== '/help'), SYSTEM_NAV_ITEM]
+      : siteItems;
 
   return (
     <>

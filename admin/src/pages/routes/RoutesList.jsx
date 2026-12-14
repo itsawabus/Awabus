@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Upload, Plus, Milestone, SearchX, CircleCheck, Bus as BusIcon, GraduationCap } from 'lucide-react';
+import { Upload, Plus, Milestone, SearchX, CircleCheck, Bus as BusIcon, GraduationCap, Volume2 } from 'lucide-react';
 import StatCard from '../../components/ui/StatCard.jsx';
+import useSite from '../../hooks/useSite.js';
 import usePageHeader from '../../hooks/usePageHeader.js';
 import useDebounce from '../../hooks/useDebounce.js';
 import { getRoutes, updateRoute } from '../../api/routes.js';
@@ -24,6 +25,11 @@ import { PageLoader } from '../../components/ui/Spinner.jsx';
 import { formatRunTime } from '../../lib/sessions.js';
 
 export default function RoutesList() {
+  const site = useSite();
+  const R = site.labels.route; // "Route", or "Area" for an Other organization
+  const Rs = site.labels.routes;
+  const r = R.toLowerCase();
+  const rs = Rs.toLowerCase();
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
   const [deleteTarget, setDeleteTarget] = useState(null);
@@ -33,8 +39,8 @@ export default function RoutesList() {
   const navigate = useNavigate();
 
   usePageHeader({
-    breadcrumb: ['AwaBus', 'Routes'],
-    searchPlaceholder: 'Search routes, buses, students...',
+    breadcrumb: ['AwaBus', Rs],
+    searchPlaceholder: `Search ${rs}...`,
     searchValue: search,
     onSearchChange: (v) => {
       setSearch(v);
@@ -97,27 +103,38 @@ export default function RoutesList() {
   const stats = data?.stats || {};
   const hasAnyRoutes = meta && (meta.total > 0 || debouncedSearch);
 
+  const allStops = routes.reduce((n, x) => n + (x.stops?.length || 0), 0);
+  const audioStops = routes.reduce((n, x) => n + (x.stops || []).filter((st) => st.audioUrl).length, 0);
+
   return (
     <div>
       <PageHeader
-        title="Routes"
-        subtitle="Manage operational lines, assign drivers, and monitor service capacity."
+        title={Rs}
+        subtitle={
+          site.isOther
+            ? 'Each area is one bus route with its stops. Personnel choose their area and stops when they register.'
+            : 'Manage operational lines, assign drivers, and monitor service capacity.'
+        }
       />
 
       <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <StatCard label="Total Routes" value={stats.totalRoutes ?? 0} hint="Lines your buses run" icon={Milestone} />
-        <StatCard label="Active Routes" value={stats.active ?? 0} hint="Currently in service" icon={CircleCheck} />
-        <StatCard label="Routes Without a Bus" value={stats.withoutBus ?? 0} hint="Need a bus assigned" icon={BusIcon} tone="amber" />
-        <StatCard label="Students on Routes" value={stats.studentsOnRoutes ?? 0} hint="Students assigned to a route" icon={GraduationCap} tone="slate" />
+        <StatCard label={`Total ${Rs}`} value={stats.totalRoutes ?? 0} hint="Lines your buses run" icon={Milestone} />
+        <StatCard label={`Active ${Rs}`} value={stats.active ?? 0} hint="Currently in service" icon={CircleCheck} />
+        <StatCard label={`${Rs} Without a Bus`} value={stats.withoutBus ?? 0} hint="Need a bus assigned" icon={BusIcon} tone="amber" />
+        {site.isOther ? (
+          <StatCard label="Stops with audio" value={`${audioStops}/${allStops}`} hint="On this page. The rest ring with the generic sound" icon={Volume2} tone="slate" />
+        ) : (
+          <StatCard label="Students on Routes" value={stats.studentsOnRoutes ?? 0} hint="Students assigned to a route" icon={GraduationCap} tone="slate" />
+        )}
       </div>
 
-      <ListToolbar left={meta ? <p className="text-sm text-slate-500 dark:text-slate-400">{meta.total} routes</p> : null}>
+      <ListToolbar left={meta ? <p className="text-sm text-slate-500 dark:text-slate-400">{meta.total} {rs}</p> : null}>
         {selection.toolbarButton}
         <Button variant="outline" onClick={() => setBulkOpen(true)}>
           <Upload className="h-4 w-4" /> Bulk upload
         </Button>
         <Button as={Link} to="/routes/new">
-          <Plus className="h-4 w-4" /> Add Route
+          <Plus className="h-4 w-4" /> Add {R}
         </Button>
       </ListToolbar>
 
@@ -128,7 +145,7 @@ export default function RoutesList() {
           debouncedSearch ? (
             <EmptyState
               icon={SearchX}
-              title="No routes match your search"
+              title={`No ${rs} match your search`}
               description={`We couldn't find any operational lines matching "${debouncedSearch}". Please double-check your spelling or try different search terms.`}
               action={
                 <Button variant="outline" onClick={() => setSearch('')}>
@@ -139,24 +156,48 @@ export default function RoutesList() {
           ) : (
             <EmptyState
               icon={Milestone}
-              title="No routes yet"
-              description="Create your first operational bus route to start onboarding students and assigning drivers."
+              title={`No ${rs} yet`}
+              description={site.isOther ? 'Add your first area: a bus route with the stops personnel can choose.' : 'Create your first operational bus route to start onboarding students and assigning drivers.'}
               action={
                 <Button as={Link} to="/routes/new">
-                  <Plus className="h-4 w-4" /> Add Route
+                  <Plus className="h-4 w-4" /> Add {R}
                 </Button>
               }
             />
           )
         ) : (
           <>
+            <ul className="divide-y divide-slate-100 md:hidden dark:divide-slate-800">
+              {routes.map((route) => (
+                <li key={route._id}>
+                  <Link to={`/routes/${route._id}/edit`} className="block px-5 py-4 active:bg-slate-50 dark:active:bg-navy">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <p className="font-semibold text-slate-900 dark:text-white">{route.name}</p>
+                        <p className="text-xs text-slate-400">{route.routeId}</p>
+                      </div>
+                      <Badge tone={route.status === 'Active' ? 'success' : 'neutral'}>{route.status}</Badge>
+                    </div>
+                    <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">
+                      {route.stops?.length || 0} stop{route.stops?.length === 1 ? '' : 's'}
+                      {site.isOther && route.stops?.length > 0 ? `, ${route.stops.filter((st) => st.audioUrl).length} with audio` : ''}
+                      {!site.isOther ? ` · ${route.studentCount ?? route.students?.length ?? 0} students` : ''}
+                    </p>
+                    <p className="text-sm text-slate-500 dark:text-slate-400">
+                      {route.assignedDriver ? `${route.assignedDriver.firstName} ${route.assignedDriver.lastName}` : 'No driver yet'}
+                    </p>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+            <div className="hidden md:block">
             <Table>
               <Thead>
                 {selection.headerCell}
-                <Th>Route ID</Th>
-                <Th>Route Name</Th>
+                <Th>{R} ID</Th>
+                <Th>{R} Name</Th>
                 <Th>Assigned Driver</Th>
-                <Th>Students</Th>
+                {!site.isOther && <Th>Students</Th>}
                 <Th>Stops</Th>
                 <Th>Runs</Th>
                 <Th>Status</Th>
@@ -173,8 +214,13 @@ export default function RoutesList() {
                         ? `${route.assignedDriver.firstName} ${route.assignedDriver.lastName}`
                         : '—'}
                     </Td>
-                    <Td>{route.studentCount ?? route.students?.length ?? 0}</Td>
-                    <Td>{route.stops?.length ? route.stops.length : <span className="text-amber-600 dark:text-amber-400">None yet</span>}</Td>
+                    {!site.isOther && <Td>{route.studentCount ?? route.students?.length ?? 0}</Td>}
+                    <Td>
+                      {route.stops?.length ? route.stops.length : <span className="text-amber-600 dark:text-amber-400">None yet</span>}
+                      {site.isOther && route.stops?.length > 0 && (
+                        <span className="block text-xs text-slate-400">{route.stops.filter((st) => st.audioUrl).length} with audio</span>
+                      )}
+                    </Td>
                     <Td className="whitespace-nowrap text-sm">
                       {route.morningStartTime || route.eveningStartTime ? (
                         <>
@@ -191,8 +237,8 @@ export default function RoutesList() {
                     <Td className="text-right">
                       <RowActions
                         items={[
-                          { label: 'Edit route', to: `/routes/${route._id}/edit` },
-                          { label: 'Delete route', danger: true, onClick: () => setDeleteTarget(route) },
+                          { label: `Edit ${r}`, to: `/routes/${route._id}/edit` },
+                          { label: `Delete ${r}`, danger: true, onClick: () => setDeleteTarget(route) },
                         ]}
                       />
                     </Td>
@@ -200,6 +246,7 @@ export default function RoutesList() {
                 ))}
               </Tbody>
             </Table>
+            </div>
             {meta && (
               <Pagination
                 page={meta.page}
@@ -207,7 +254,7 @@ export default function RoutesList() {
                 onChange={setPage}
                 label={`Showing ${routes.length ? (meta.page - 1) * meta.limit + 1 : 0} to ${
                   (meta.page - 1) * meta.limit + routes.length
-                } of ${meta.total} routes`}
+                } of ${meta.total} ${rs}`}
               />
             )}
           </>
@@ -219,7 +266,7 @@ export default function RoutesList() {
       <Modal
         open={Boolean(deleteTarget)}
         onClose={() => setDeleteTarget(null)}
-        title="Delete this route?"
+        title={`Delete this ${r}?`}
         footer={
           <>
             <Button variant="outline" onClick={() => setDeleteTarget(null)}>

@@ -81,6 +81,12 @@ name. Without a name, MongoDB uses one called `test`, which is refused too.
      and do not copy env vars from the live service, so no real texts or calls go
      out and Arkesel keeps sending call results to the live service only.
    - Leave `TRIP_SIMULATOR` unset.
+   - Optional, for stop audio (phase 2): `CLOUDINARY_URL` from a Cloudinary
+     account of your own, in the form `cloudinary://<key>:<secret>@<cloud name>`.
+     Set it only on this preview service. Without it the preview still works,
+     but recording or uploading a stop's audio says storage is off and every
+     stop rings with the generic sound. Use a separate Cloudinary account or
+     folder from anything live; recordings go to `awabus/stop-audio`.
 4. Deploy, then copy the service address, for example
    `https://awabus-preview.onrender.com`.
 
@@ -190,6 +196,9 @@ What changes on the live server once `mckay` is merged into `main`:
 - New collections (organizations, people, accounts) are created and kept up to
   date whenever a school, admin or driver is saved. If that update ever fails,
   it is logged and the save still goes through.
+- Phase 2: on start, the server gives each existing stop a fixed id (it adds
+  the id and keeps everything else). Stop audio needs `CLOUDINARY_URL` on the
+  live service before admins can record; until then stops ring as today.
 - The sample data never loads: it needs `SEED_SAMPLE_ON_START=true` (never set
   it on the live service), a database named preview or sample, and an empty
   database. Any one of these is enough to stop it.

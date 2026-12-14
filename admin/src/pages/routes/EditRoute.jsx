@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import useSite from '../../hooks/useSite.js';
 import usePageHeader from '../../hooks/usePageHeader.js';
 import { useEditDraft } from '../../hooks/useFormDraft.js';
 import DraftNotice from '../../components/ui/DraftNotice.jsx';
@@ -8,6 +9,7 @@ import PageHeader from '../../components/ui/PageHeader.jsx';
 import { PageLoader } from '../../components/ui/Spinner.jsx';
 import Card, { CardHeader, CardBody } from '../../components/ui/Card.jsx';
 import RouteForm from './RouteForm.jsx';
+import StopAudioCard from '../../components/routes/StopAudioCard.jsx';
 import { getRoute, updateRoute } from '../../api/routes.js';
 
 export default function EditRoute() {
@@ -15,8 +17,11 @@ export default function EditRoute() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
 
+  const site = useSite();
+  const R = site.labels.route;
+  const r = R.toLowerCase();
   const { data: route, isLoading } = useQuery({ queryKey: ['route', id], queryFn: () => getRoute(id) });
-  usePageHeader({ breadcrumb: ['AwaBus', 'Routes', route?.name || 'Edit route', 'Edit'] });
+  usePageHeader({ breadcrumb: ['AwaBus', site.labels.routes, route?.name || `Edit ${r}`, 'Edit'] });
 
   const baseline = useMemo(
     () =>
@@ -25,7 +30,7 @@ export default function EditRoute() {
             name: route.name,
             morningStartTime: route.morningStartTime || '',
             eveningStartTime: route.eveningStartTime || '',
-            stops: [...(route.stops || [])].sort((a, b) => (a.order ?? 0) - (b.order ?? 0)).map((st) => ({ name: st.name, lat: st.lat, lng: st.lng })),
+            stops: [...(route.stops || [])].sort((a, b) => (a.order ?? 0) - (b.order ?? 0)).map((st) => ({ _id: st._id, name: st.name, lat: st.lat, lng: st.lng })),
           }
         : null,
     [route]
@@ -38,6 +43,7 @@ export default function EditRoute() {
     onSuccess: () => {
       draft.clear();
       queryClient.invalidateQueries({ queryKey: ['routes'] });
+      queryClient.invalidateQueries({ queryKey: ['route', id] });
       navigate('/routes');
     },
   });
@@ -46,7 +52,7 @@ export default function EditRoute() {
 
   return (
     <div>
-      <PageHeader title="Edit route" subtitle="Change this route's name, run times and stops." />
+      <PageHeader title={`Edit ${r}`} subtitle={`Change this ${r}'s name, run times and stops.`} />
       <DraftNotice show={draft.restored} onDiscard={draft.discard} discardLabel="Discard changes" />
 
       <Card className="mb-6">
@@ -57,7 +63,7 @@ export default function EditRoute() {
             label="Assigned driver"
             value={route.assignedDriver ? `${route.assignedDriver.firstName} ${route.assignedDriver.lastName}` : 'Not assigned yet'}
           />
-          <SummaryStat label="Students on route" value={route.studentCount ?? route.students?.length ?? 0} />
+          {!site.isOther && <SummaryStat label="Students on route" value={route.studentCount ?? route.students?.length ?? 0} />}
         </CardBody>
       </Card>
 
@@ -72,7 +78,10 @@ export default function EditRoute() {
         submitting={mutation.isPending}
         routeIdDisplay={route.routeId}
         error={mutation.error?.message}
+        labels={site.labels}
       />
+
+      <StopAudioCard route={route} className="mt-6" />
     </div>
   );
 }

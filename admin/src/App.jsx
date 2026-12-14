@@ -16,6 +16,7 @@ import PeopleAccounts from './pages/superadmin/PeopleAccounts.jsx';
 import RoutesList from './pages/routes/RoutesList.jsx';
 import AddRoute from './pages/routes/AddRoute.jsx';
 import EditRoute from './pages/routes/EditRoute.jsx';
+import StopSuggestions from './pages/routes/StopSuggestions.jsx';
 
 import DriversList from './pages/drivers/DriversList.jsx';
 import DriverProfile from './pages/drivers/DriverProfile.jsx';
@@ -74,6 +75,7 @@ export default function App() {
           <Route path="/routes" element={<RoutesList />} />
           <Route path="/routes/new" element={<AddRoute />} />
           <Route path="/routes/:id/edit" element={<EditRoute />} />
+          <Route path="/stop-suggestions" element={<StopSuggestions />} />
 
           <Route path="/drivers" element={<DriversList />} />
           <Route path="/drivers/new" element={<AddDriver />} />

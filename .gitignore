@@ -35,3 +35,4 @@ driver/android/
 *.orig.*
 web-build/
 expo-env.d.ts
+server/public/stop-audio/

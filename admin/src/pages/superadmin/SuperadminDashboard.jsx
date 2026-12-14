@@ -30,13 +30,22 @@ import EmptyState from '../../components/ui/EmptyState.jsx';
 import Modal from '../../components/ui/Modal.jsx';
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const EMPTY_FORM = { type: 'School', schoolName: '', code: '', adminName: '', adminEmail: '', adminPhone: '' };
+// Same rule as the server (utils/orgCode.js): letters, numbers, single hyphens, 2-30.
+const CODE_REGEX = /^[A-Z0-9]+(?:-[A-Z0-9]+)*$/;
+const codeProblem = (c) => {
+  const v = c.trim().toUpperCase();
+  if (!v) return '';
+  if (v.length < 2 || v.length > 30) return 'Use 2 to 30 characters';
+  return CODE_REGEX.test(v) ? '' : 'Use only letters, numbers and single hyphens';
+};
 
 export default function SuperadminDashboard() {
   const navigate = useNavigate();
   const setViewSchool = useViewSchoolStore((st) => st.setSchool);
   const queryClient = useQueryClient();
   const [showForm, setShowForm] = useState(false);
-  const [form, setForm] = useState({ schoolName: '', adminName: '', adminEmail: '', adminPhone: '' });
+  const [form, setForm] = useState(EMPTY_FORM);
   const [formError, setFormError] = useState('');
   const [statusTarget, setStatusTarget] = useState(null); // school being suspended/reactivated
   const [setupResult, setSetupResult] = useState(null); // { schoolName, adminName, adminEmail, setupCode, setupCodeExpires }
@@ -70,7 +79,7 @@ export default function SuperadminDashboard() {
         setupCode: res.setupCode,
         setupCodeExpires: res.setupCodeExpires,
       });
-      setForm({ schoolName: '', adminName: '', adminEmail: '', adminPhone: '' });
+      setForm(EMPTY_FORM);
       setShowForm(false);
       setFormError('');
     },
@@ -102,7 +111,9 @@ export default function SuperadminDashboard() {
   const handleSubmit = (e) => {
     e.preventDefault();
     setFormError('');
-    if (!form.schoolName.trim()) return setFormError('School name is required');
+    const kind = form.type === 'Other' ? 'Organization' : 'School';
+    if (!form.schoolName.trim()) return setFormError(`${kind} name is required`);
+    if (codeProblem(form.code)) return setFormError(`Short code: ${codeProblem(form.code)}`);
     if (!form.adminName.trim()) return setFormError('Admin name is required');
     if (!EMAIL_REGEX.test(form.adminEmail.trim())) return setFormError('Enter a valid admin email');
     if (!isValidPhone(form.adminPhone)) return setFormError('Enter the admin phone: 10 digits starting with 0, e.g. 024 412 3456');
@@ -141,7 +152,7 @@ export default function SuperadminDashboard() {
           </p>
         </div>
         <Button onClick={() => setShowForm((v) => !v)}>
-          <Plus className="h-4 w-4" /> Add school
+          <Plus className="h-4 w-4" /> Add school or organization
         </Button>
       </div>
 
@@ -177,7 +188,7 @@ export default function SuperadminDashboard() {
 
       {showForm && (
         <Card className="mb-6">
-          <CardHeader title="Add a new school" />
+          <CardHeader title={form.type === 'Other' ? 'Add an organization' : 'Add a new school'} />
           <form onSubmit={handleSubmit} className="space-y-5 p-6 pt-0">
             {formError && (
               <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-600 dark:border-red-900 dark:bg-red-950/40 dark:text-red-400">
@@ -185,10 +196,51 @@ export default function SuperadminDashboard() {
               </div>
             )}
 
+            <div>
+              <Label>Type</Label>
+              <PillTabs
+                tabs={[
+                  { value: 'School', label: 'School' },
+                  { value: 'Other', label: 'Other organization' },
+                ]}
+                active={form.type}
+                onChange={(v) => setForm((f) => ({ ...f, type: v }))}
+              />
+              <p className="mt-1.5 text-xs text-slate-500 dark:text-slate-400">
+                {form.type === 'Other'
+                  ? 'For example a company or public body. Its routes are called areas, and its admin also drives and is the rep.'
+                  : 'A school keeps routes, students and parents as today.'}
+              </p>
+            </div>
+
             <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
               <div>
-                <Label htmlFor="schoolName" required>School name</Label>
-                <Input id="schoolName" value={form.schoolName} onChange={setField('schoolName')} placeholder="e.g. Awa International School" />
+                <Label htmlFor="schoolName" required>{form.type === 'Other' ? 'Organization name' : 'School name'}</Label>
+                <Input
+                  id="schoolName"
+                  value={form.schoolName}
+                  onChange={setField('schoolName')}
+                  placeholder={form.type === 'Other' ? 'e.g. Ghana Revenue Authority' : 'e.g. Awa International School'}
+                />
+              </div>
+              <div>
+                <Label htmlFor="code">Short code</Label>
+                <Input
+                  id="code"
+                  value={form.code}
+                  onChange={(e) => setForm((f) => ({ ...f, code: e.target.value.toUpperCase() }))}
+                  placeholder={form.type === 'Other' ? 'e.g. GRA' : 'Made from the name if left empty'}
+                  maxLength={30}
+                  error={Boolean(codeProblem(form.code))}
+                />
+                <FieldError>{codeProblem(form.code)}</FieldError>
+                {!codeProblem(form.code) && (
+                  <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                    {form.code.trim()
+                      ? `Usernames will end in .${form.code.trim().toLowerCase()}, e.g. kofi.${form.code.trim().toLowerCase()}`
+                      : 'Becomes the username ending. Leave empty to make one from the name.'}
+                  </p>
+                )}
               </div>
               <div>
                 <Label htmlFor="adminName" required>Admin name</Label>
@@ -220,7 +272,7 @@ export default function SuperadminDashboard() {
 
             <div className="flex gap-3">
               <Button type="submit" loading={createMutation.isPending}>
-                {createMutation.isPending ? 'Creating...' : 'Create school'}
+                {createMutation.isPending ? 'Creating...' : form.type === 'Other' ? 'Create organization' : 'Create school'}
               </Button>
               <Button type="button" variant="ghost" onClick={() => { setShowForm(false); setFormError(''); }}>
                 Cancel

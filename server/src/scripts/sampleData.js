@@ -15,6 +15,7 @@ import Bus from '../models/Bus.js';
 import Route from '../models/Route.js';
 import Guardian from '../models/Guardian.js';
 import Student from '../models/Student.js';
+import StopSuggestion from '../models/StopSuggestion.js';
 import { tenantContext } from '../utils/tenantContext.js';
 import { checkPasswordStrength } from '../utils/password.js';
 import { refreshAdminRoles } from '../services/identity.js';
@@ -120,6 +121,11 @@ const ORGS = [
         ],
       },
     ],
+    // Stops personnel suggested, waiting for the admin.
+    suggestions: [
+      ['Weija junction', 5.5600, -0.3360, 'Kasoa area', 'Efua Mensah'],
+      ['Ashaley Botwe', 5.6590, -0.1450, 'Madina area', 'Kojo Asare'],
+    ],
     students: [],
   },
 ];
@@ -192,15 +198,19 @@ export async function seedSampleData({ password, log = console.log } = {}) {
         route.students.push(st._id);
       }
       await route.save();
+      const areas = { [route.name]: route._id };
       for (const r of o.extraRoutes || []) {
-        await Route.create({
+        areas[r.name] = (await Route.create({
           school: school._id,
           routeId: r.routeId,
           name: r.name,
           stops: r.stops.map(([name, lat, lng], i) => ({ name, order: i + 1, lat, lng })),
           morningStartTime: '06:30',
           eveningStartTime: '16:30',
-        });
+        }))._id;
+      }
+      for (const [name, lat, lng, area, by] of o.suggestions || []) {
+        await StopSuggestion.create({ school: school._id, route: areas[area], name, lat, lng, suggestedByName: by });
       }
       log(`Created ${o.type === 'School' ? 'school' : 'organization'} ${o.name} (${o.code})`);
     }

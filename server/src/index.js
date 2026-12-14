@@ -6,6 +6,7 @@ import initSocket from './sockets/index.js';
 import { startStaleTripSweeper } from './services/staleTrips.js';
 import { assignGuardianSchools } from './migrations/guardianSchools.js';
 import { fixAlertLabels } from './migrations/honestAlertStatus.js';
+import { giveStopsIds } from './migrations/stopIds.js';
 import { seedSampleData } from './scripts/sampleData.js';
 
 const PORT = process.env.PORT || 5000;
@@ -14,6 +15,7 @@ const start = async () => {
   await connectDB();
   await assignGuardianSchools();
   await fixAlertLabels();
+  await giveStopsIds();
 
   // Preview servers only: load the made-up sample data into an empty test
   // database. Off unless SEED_SAMPLE_ON_START=true; never touches a database

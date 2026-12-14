@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { CheckCircle2 } from 'lucide-react';
+import useSite from '../../hooks/useSite.js';
 import usePageHeader from '../../hooks/usePageHeader.js';
 import { useCreateDraft } from '../../hooks/useFormDraft.js';
 import DraftNotice from '../../components/ui/DraftNotice.jsx';
@@ -15,7 +16,9 @@ import { formatRunTime } from '../../lib/sessions.js';
 const initialValues = { name: '', morningStartTime: '', eveningStartTime: '', stops: [] };
 
 export default function AddRoute() {
-  usePageHeader({ breadcrumb: ['AwaBus', 'Routes', 'Add route'] });
+  const site = useSite();
+  const r = site.labels.route.toLowerCase();
+  usePageHeader({ breadcrumb: ['AwaBus', site.labels.routes, `Add ${r}`] });
   const queryClient = useQueryClient();
   const [values, setValues, draft] = useCreateDraft('route:new', initialValues);
   const [created, setCreated] = useState(null);
@@ -37,7 +40,7 @@ export default function AddRoute() {
   if (created) {
     return (
       <div>
-        <PageHeader title="Add route" subtitle="Establish a new transport line for the school fleet." />
+        <PageHeader title={`Add ${r}`} subtitle={site.isOther ? 'An area is one bus route with the stops your personnel can choose.' : 'Establish a new transport line for the school fleet.'} />
         <Card className="mx-auto max-w-lg p-8 text-center">
           <CheckCircle2 className="mx-auto mb-4 h-14 w-14 text-brand-500" />
           <h2 className="text-xl font-extrabold text-slate-900 dark:text-white">Route created!</h2>
@@ -76,9 +79,10 @@ export default function AddRoute() {
 
   return (
     <div>
-      <PageHeader title="Add route" subtitle="Establish a new transport line for the school fleet." />
+      <PageHeader title={`Add ${r}`} subtitle={site.isOther ? 'An area is one bus route with the stops your personnel can choose.' : 'Establish a new transport line for the school fleet.'} />
       <DraftNotice show={draft.restored} onDiscard={draft.clear} />
       <RouteForm
+        labels={site.labels}
         mode="create"
         values={values}
         onChange={setValues}
